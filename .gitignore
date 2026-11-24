@@ -1,0 +1,5 @@
+build/
+matrices/
+results/**/*.ncu-rep
+__pycache__/
+*.o
