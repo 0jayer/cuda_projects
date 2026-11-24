@@ -1,5 +1,6 @@
 build/
 matrices/
+.vscode/
 results/**/*.ncu-rep
 __pycache__/
 *.o
