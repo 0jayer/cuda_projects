@@ -16,15 +16,17 @@ timing, CSV output, and plotting.
 ## Current status
 
 The shared CUDA harness and its registered tests are available. SpMV is the
-active project stage; its kernels, applications, and benchmark workflow are
-still being developed. KV-cache benchmarking is a later stage.
+active project stage. The CSR scalar kernel and a minimal correctness smoke
+test are implemented; the other kernels, matrix-driven applications, and
+benchmark workflow are still being developed. KV-cache benchmarking is a
+later stage.
 
 ## Project layout
 
 ```text
 cuda_projects/
 ├── CMakeLists.txt   # Build configuration and automatic problem discovery
-├── harness/         # Problem-independent CUDA utilities
+├── harness/         # Problem-independent CUDA utilities and generic kernel registry
 ├── spmv/            # SpMV project (currently under development)
 ├── tests/           # Tests registered with CTest
 └── matrices/        # SuiteSparse Matrix Market inputs; ignored by Git
@@ -84,6 +86,8 @@ Currently registered tests:
 | `check_harness` | CUDA, cuSPARSE, and cuBLAS error-checking helpers |
 | `device_buffer_harness` | Device buffer allocation, transfers, zeroing, and move ownership |
 | `warp_harness` | Warp IDs, masks, shuffles, and reductions |
+| `registry_harness` | Generic registration, factory creation, and interface isolation |
+| `spmv_correctness` | All registered SpMV kernels on a tiny CSR matrix |
 
 Run one test by name, for example:
 
@@ -120,14 +124,27 @@ Synthetic SPD matrices with a known solution are useful for validating the
 solver; imported matrices should only be used when their suitability is
 established.
 
-### Planned SpMV commands
+### Run the current SpMV smoke test
 
-These are examples for when the corresponding applications have been added;
-they are not runnable targets yet. CMake places the eventual executables in
-`build/bin/`:
+The test prints all registered SpMV kernel names at startup, then runs each
+kernel against a tiny CSR matrix:
 
 ```bash
-./build/bin/test_correctness matrices/<name>.mtx
+./build/bin/test_correctness
+```
+
+Or run it through CTest:
+
+```bash
+ctest --test-dir build --output-on-failure -R '^spmv_correctness$'
+```
+
+### Planned SpMV commands
+
+The matrix-driven correctness, statistics, benchmark, and CG applications are
+not available yet. Their planned commands are:
+
+```bash
 ./build/bin/matrix_stats matrices/<name>.mtx
 ./build/bin/bench_spmv matrices/<name>.mtx
 ./build/bin/run_cg matrices/<spd-matrix-name>.mtx
@@ -149,14 +166,35 @@ and result-generation scripts are not available yet.
 
 ## Adding a kernel or problem
 
-The intended workflow for a new kernel is:
+For a kernel using the current SpMV interface:
 
-1. Implement the kernel and any format-specific preparation.
-2. Connect it to the problem's kernel registry and correctness runner.
-3. Check its output against the appropriate reference.
-4. Benchmark it using the shared harness.
-5. Include its name, parameters, and measurements in the results output.
+1. Add a `.cu` file under `spmv/src/kernels/`.
+2. Implement a default-constructible class derived from
+   `spmv::SpmvKernel<float>`.
+3. Implement `multiply()` and register the class in that file:
+   ```cpp
+   REGISTER_KERNEL_NAMED(
+       spmv::SpmvKernel<float>,
+       "kernel_name",
+       spmv::YourKernel);
+   ```
+4. Build and run `test_correctness`. Its kernel-source glob automatically
+   detects the new file, and the correctness runner checks every registered
+   kernel on the tiny CSR test matrix.
+
+No edits to the registry, SpMV CMake file, or correctness app are needed for
+another kernel that follows this interface. The smoke test is not a substitute
+for matrix-wide tests or cuSPARSE comparisons; those will be added to the full
+correctness suite.
 
 Problem-specific behavior belongs in that problem's directory. Keep reusable
 timing, device-memory, error-checking, device-information, and warp utilities
 in `harness/`.
+
+Kernel registration uses static initialization. SpMV kernel sources are
+collected into the `spmv_kernels` CMake object library and linked into each
+consumer executable, so their registration initializers are included. Avoid
+moving these sources into an ordinary static library unless its objects are
+explicitly force-linked. The current smoke test verifies the registration and
+correctness of the implemented CSR scalar kernel; the other kernel
+registrations will be verified as they are added.
