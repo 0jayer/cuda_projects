@@ -6,6 +6,7 @@
 
 #include <harness/check.cuh>
 #include <harness/device_buffer.cuh>
+#include <numeric>
 
 static int failures = 0;
 
@@ -143,6 +144,99 @@ static void test_out_of_memory_exception()
     EXPECT(out_of_memory);
 }
 
+static harness::DeviceBuffer<int> make_filled(int n)
+{
+    std::vector<int> host(n);
+    std::iota(host.begin(), host.end(), 0);
+    harness::DeviceBuffer<int> buffer(n);
+    buffer.upload(host.data());
+    return buffer;
+}
+
+static void test_return_and_container()
+{
+    std::printf("buffers can be returned and stored in a vector\n");
+
+    harness::DeviceBuffer<int> returned = make_filled(100);
+    std::vector<int> out(100, -1);
+    returned.download(out.data());
+    EXPECT(out[0] == 0);
+    EXPECT(out[99] == 99);
+
+    std::vector<harness::DeviceBuffer<int>> buffers;
+    for (int i = 0; i < 8; ++i) {      // enough pushes to force the vector to regrow and move
+        buffers.emplace_back(100);
+    }
+    EXPECT(buffers.size() == 8);
+    for (const auto &b : buffers) {
+        EXPECT(b.data() != nullptr);
+    }
+    
+}
+
+static void test_size_overflow()
+{
+    std::printf("a size whose byte count would wrap around throws\n");
+
+    bool threw = false;
+    try {
+        harness::DeviceBuffer<double> huge(SIZE_MAX / 2);
+    } catch (const std::overflow_error &) {
+        threw = true;
+    }
+    EXPECT(threw);
+}
+
+static std::size_t free_bytes()
+{
+    std::size_t free_b = 0, total_b = 0;
+    CUDA_CHECK(cudaMemGetInfo(&free_b, &total_b));
+    return free_b;
+}
+
+static void test_memory_is_freed()
+{
+    std::printf("memory is returned when a buffer goes out of scope\n");
+
+    const std::size_t mib = 1024 * 1024;
+    const std::size_t before = free_bytes();
+    std::size_t during = 0;
+    {
+        harness::DeviceBuffer<char> buffer(256 * mib);
+        during = free_bytes();
+    }
+    const std::size_t after = free_bytes();
+
+    EXPECT(during + 200 * mib <= before);   // loose margins: the driver may hold back a little
+    EXPECT(after + 64 * mib >= before);
+}
+
+static void test_vector_overloads()
+{
+    std::printf("vector upload and download\n");
+
+    const std::vector<int> input = {10, 20, 30, 40};
+    harness::DeviceBuffer<int> buffer(input.size());
+    buffer.upload(input);
+
+    std::vector<int> output;          // starts empty: download must resize it
+    buffer.download(output);
+    EXPECT(output == input);
+
+    bool threw = false;
+    try {
+        buffer.upload(std::vector<int>(3));    // wrong size
+    } catch (const std::invalid_argument &) {
+        threw = true;
+    }
+    EXPECT(threw);
+
+    harness::DeviceBuffer<int> empty;
+    std::vector<int> empty_out(5, -1);
+    empty.download(empty_out);
+    EXPECT(empty_out.empty());
+}
+
 int main()
 {
     test_empty_buffer();
@@ -150,7 +244,11 @@ int main()
     test_fill_zero();
     test_move_constructor();
     test_move_assignment();
+    test_return_and_container();
+    test_memory_is_freed();
     test_null_host_pointers();
+    test_size_overflow();
+    test_vector_overloads();
     test_out_of_memory_exception();
 
     if (failures == 0) {

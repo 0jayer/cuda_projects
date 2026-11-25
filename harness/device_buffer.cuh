@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <cuda_runtime.h>
+#include <vector>
 
 #include <harness/check.cuh>
 
@@ -73,6 +74,13 @@ public:
             data_, host_data, bytes(), cudaMemcpyHostToDevice));
     }
 
+    void upload(const std::vector<T> &host)
+    {
+        if (host.size() != size_)
+            throw std::invalid_argument("upload: host vector size does not match buffer size");
+        upload(host.data());
+    }
+
     void download(T *host_data) const
     {
         if (size_ == 0) return;
@@ -82,6 +90,12 @@ public:
 
         CUDA_CHECK(cudaMemcpy(
             host_data, data_, bytes(), cudaMemcpyDeviceToHost));
+    }
+
+    void download(std::vector<T> &host) const
+    {
+        host.resize(size_);
+        download(host.data());
     }
 
     void fill_zero()
