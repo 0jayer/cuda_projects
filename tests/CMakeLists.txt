@@ -4,6 +4,22 @@ target_link_libraries(test_check PRIVATE harness)
 enable_testing()
 add_test(NAME check_harness COMMAND test_check)
 
+add_executable(test_compare compare/test_compare.cu)
+target_link_libraries(test_compare PRIVATE harness)
+add_test(NAME compare_harness COMMAND test_compare)
+
+add_executable(test_stats benchmark/test_stats.cpp)
+target_link_libraries(test_stats PRIVATE harness)
+add_test(NAME stats_harness COMMAND test_stats)
+
+add_executable(test_bench_runner benchmark/test_bench_runner.cu)
+target_link_libraries(test_bench_runner PRIVATE harness)
+add_test(NAME bench_runner_harness COMMAND test_bench_runner)
+
+add_executable(test_csv_writer output/test_csv_writer.cpp)
+target_link_libraries(test_csv_writer PRIVATE harness)
+add_test(NAME csv_writer_harness COMMAND test_csv_writer)
+
 add_executable(test_device_allocator device_buffer/test_device_allocator.cu)
 target_link_libraries(test_device_allocator PRIVATE harness)
 add_test(NAME device_allocator_harness COMMAND test_device_allocator)
