@@ -4,3 +4,4 @@ matrices/
 results/**/*.ncu-rep
 __pycache__/
 *.o
+graphify-out/
