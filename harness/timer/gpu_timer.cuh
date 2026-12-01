@@ -58,7 +58,7 @@ namespace harness {
             // time between the two markers in milliseconds.
             //const after the parentheses promises the function doesn't change the timer
             
-            //Calling elapsed_ms() without having called start() and stop() first should throw a CudaError
+            // Invalid timer state is reported as std::logic_error.
             float elapsed_ms() const
             {
                         if (!started_ || !stopped_) {

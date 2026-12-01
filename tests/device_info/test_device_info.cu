@@ -95,7 +95,7 @@ static std::string capture_print(const harness::DeviceInfo &info)
 
 static void test_print()
 {
-    printf("print_device_info shows the name and where the peak came from\n");
+    printf("print_device_info shows the name and optional theoretical peak\n");
 
     harness::DeviceInfo info = harness::query_device(0);
     std::string text = capture_print(info);

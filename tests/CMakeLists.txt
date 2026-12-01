@@ -48,6 +48,6 @@ add_executable(test_device_info device_info/test_device_info.cu)
 target_link_libraries(test_device_info PRIVATE harness)
 add_test(NAME device_info_harness COMMAND test_device_info)
 
-add_executable(test_gpu_timer gpu_timer/test_gpu_timer.cu)
+add_executable(test_gpu_timer timer/test_gpu_timer.cu)
 target_link_libraries(test_gpu_timer PRIVATE harness)
 add_test(NAME gpu_timer_harness COMMAND test_gpu_timer)
