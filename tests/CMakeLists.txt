@@ -20,6 +20,18 @@ add_executable(test_csv_writer output/test_csv_writer.cpp)
 target_link_libraries(test_csv_writer PRIVATE harness)
 add_test(NAME csv_writer_harness COMMAND test_csv_writer)
 
+add_executable(test_nvtx_range profiling/test_nvtx_range.cpp)
+target_link_libraries(test_nvtx_range PRIVATE harness)
+add_test(NAME nvtx_range_harness COMMAND test_nvtx_range)
+
+add_executable(test_l2_flush cache/test_l2_flush.cu)
+target_link_libraries(test_l2_flush PRIVATE harness)
+add_test(NAME l2_flush_harness COMMAND test_l2_flush)
+
+add_executable(test_peak_bandwidth bandwidth/test_peak_bandwidth.cu)
+target_link_libraries(test_peak_bandwidth PRIVATE harness)
+add_test(NAME peak_bandwidth_harness COMMAND test_peak_bandwidth)
+
 add_executable(test_device_allocator device_buffer/test_device_allocator.cu)
 target_link_libraries(test_device_allocator PRIVATE harness)
 add_test(NAME device_allocator_harness COMMAND test_device_allocator)

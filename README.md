@@ -1,265 +1,382 @@
-# CUDA Kernel Benchmarking Framework
+# CUDA Kernel Harness and Projects
 
-A CUDA/C++ framework for implementing, testing, and benchmarking GPU kernels.
-The project is planned in three stages:
+This repository contains a reusable, domain-agnostic CUDA harness and problem
+projects that use it. The active project is Phase 1: sparse matrix-vector
+multiplication (SpMV). The harness is intended to support SpMV now and other
+GPU workloads, such as a future KV-cache project, without adding domain logic
+to shared utilities.
 
-1. **SpMV:** compare sparse matrix formats and kernels against cuSPARSE. This
-   stage will also shape the shared framework.
-2. **KV-cache:** reuse the harness to benchmark sparse and uniform KV-cache
-   workloads and layouts.
-3. **Refine:** simplify kernel creation and benchmarking based on experience
-   from the first two stages.
+## Status: harness foundation vs. Phase 1
 
-The goal is for a new kernel or problem to plug into shared correctness checks,
-timing, CSV output, and plotting.
+The planned generic harness components for the Phase 1 workflow are
+implemented: device ownership/transfers, error checks, comparison, timing,
+statistics, benchmark orchestration, CSV serialization, a measured copy
+bandwidth baseline, opt-in L2 eviction, NVTX ranges, device information,
+registry utilities, and warp helpers.
 
-## Current status
+**This does not mean the full SpMV Phase 1 project is complete.** The current
+SpMV implementation contains only the CSR scalar kernel and a small
+correctness smoke test. The remaining project work includes:
 
-The shared CUDA harness and its registered tests are available. SpMV is the
-active project stage. The CSR scalar kernel and a minimal correctness smoke
-test are implemented; the other kernels, matrix-driven applications, and
-benchmark workflow are still being developed. KV-cache benchmarking is a
-later stage.
+| Phase 1 deliverable | Current status |
+|---|---|
+| About ten SuiteSparse matrices with varied row lengths | Not yet integrated |
+| CSR scalar kernel | Implemented |
+| CSR vector, ELL, SELL-C-σ, and merge-based CSR kernels | Not yet implemented |
+| Full correctness checks against cuSPARSE | Not yet implemented |
+| Matrix-driven benchmark and results table | Not yet implemented |
+| SpMV-specific effective-bandwidth and warp-efficiency reporting | Not yet implemented |
+| Conjugate-gradient integration and evaluation | Not yet implemented |
 
-## Project layout
+The harness provides reusable pieces for these tasks; matrix parsing,
+format-specific traffic models, SpMV metrics, and solver logic belong under
+`spmv/`.
 
-This tree shows the current source layout. Generated build output, Git
-metadata, editor configuration, and the contents of the Git-ignored matrix
-directory are omitted.
+## Repository layout
+
+This tree lists current source files; generated build output and local
+SuiteSparse files are omitted.
 
 ```text
 cuda_projects/
-├── CMakeLists.txt                    # Root C++17/CUDA17 setup, default arch 120,
-│                                     # `harness` target, CUDA links, problem discovery
+├── CMakeLists.txt
 ├── README.md
-├── .gitignore
-│
-├── harness/                          # Domain-agnostic shared CUDA utilities
-│   ├── common.cuh                    # Currently empty
-│   ├── check.cuh                     # CUDA/cuSPARSE/cuBLAS error checks
-│   ├── device_info.cuh               # DeviceInfo and GPU query
-│   ├── device_info_print.hpp          # DeviceInfo formatting
-│   ├── gpu_timer.cuh                 # CUDA-event timer
+├── harness/
+│   ├── CMakeLists.txt
+│   ├── check/
+│   │   ├── check.cuh
+│   │   └── check_readme.md
+│   ├── device_info/
+│   │   ├── device_info.cuh
+│   │   ├── device_info_print.hpp
+│   │   └── device_info_readme.md
+│   ├── timer/
+│   │   ├── gpu_timer.cuh
+│   │   └── timer_readme.md
 │   ├── buffer/
-│   │   ├── buffer_readme.md
 │   │   ├── device_allocator.cuh
 │   │   ├── device_buffer.cuh
-│   │   └── device_transfer.cuh
+│   │   ├── device_transfer.cuh
+│   │   └── buffer_readme.md
+│   ├── compare/
+│   │   ├── compare.hpp
+│   │   ├── compare_traits.hpp
+│   │   └── compare_cuda_types.cuh
+│   ├── benchmark/
+│   │   ├── bench_runner.cuh
+│   │   └── stats.hpp
+│   ├── bandwidth/
+│   │   ├── peak_bandwidth.cuh
+│   │   └── bandwidth_readme.md
+│   ├── cache/
+│   │   ├── l2_flush.cuh
+│   │   └── cache_readme.md
+│   ├── profiling/
+│   │   ├── nvtx_range.cuh
+│   │   └── profiling_readme.md
+│   ├── output/
+│   │   └── csv_writer.hpp
 │   ├── registry/
-│   │   ├── registry_readme.md
 │   │   ├── registry.hpp
 │   │   ├── registry_errors.hpp
-│   │   └── registry_listing.hpp
+│   │   ├── registry_listing.hpp
+│   │   └── registry_readme.md
 │   └── warp/
-│   │   ├── warp_readme.md
-│   │   ├── warp_config.cuh
-│   │   ├── warp_index.cuh
-│   │   ├── warp_ops.cuh
-│   │   └── warp_reduce.cuh
-│
-├── spmv/                             # Active problem domain
-│   ├── CMakeLists.txt                # Kernel OBJECT library and correctness app
-│   ├── include/spmv/
-│   │   └── kernel.hpp                # Minimal SpmvKernel<T> interface
-│   ├── apps/
-│   │   └── test_correctness.cu       # Tiny CSR correctness smoke test
-│   └── src/kernels/
-│       └── csr_scalar.cu             # One thread per row; self-registers
-│
-├── tests/                            # Shared harness tests, registered with CTest
+│       ├── warp_config.cuh
+│       ├── warp_index.cuh
+│       ├── warp_ops.cuh
+│       ├── warp_reduce.cuh
+│       └── warp_readme.md
+├── tests/
 │   ├── CMakeLists.txt
-│   ├── test_check.cu
-│   ├── test_device_info.cu
-│   ├── test_gpu_timer.cu
+│   ├── check/test_check.cu
+│   ├── compare/test_compare.cu
+│   ├── benchmark/test_stats.cpp
+│   ├── benchmark/test_bench_runner.cu
+│   ├── bandwidth/test_peak_bandwidth.cu
+│   ├── cache/test_l2_flush.cu
+│   ├── output/test_csv_writer.cpp
+│   ├── profiling/test_nvtx_range.cpp
 │   ├── device_buffer/
-│   │   ├── test_device_allocator.cu
-│   │   ├── test_device_buffer.cu
-│   │   └── test_device_transfer.cu
+│   ├── device_info/
 │   ├── registry/
-│   │   ├── test_registry.cu
-│   │   ├── test_registry_errors.cu
-│   │   └── test_registry_listing.cu
+│   ├── timer/
 │   └── warp/
-│       ├── test_warp_config.cu
-│       ├── test_warp_index.cu
-│       ├── test_warp_ops.cu
-│       └── test_warp_reduce.cu
-│
-└── matrices/                         # Git-ignored local datasets and profile.csv
+├── spmv/
+│   ├── CMakeLists.txt
+│   ├── include/spmv/kernel.hpp
+│   ├── src/kernels/csr_scalar.cu
+│   └── apps/test_correctness.cu
+└── matrices/                       # Local inputs; ignored by Git
 ```
 
-The `harness` INTERFACE target is defined in the root `CMakeLists.txt`; there
-is no separate `harness/CMakeLists.txt`.
+The root CMake project creates the header-only `harness` INTERFACE target.
+Consumers link that target and include headers with repository-root paths,
+for example `<harness/buffer/device_buffer.cuh>`. Top-level problem directories
+with their own `CMakeLists.txt` are discovered by the root project.
 
-The top-level CMake configuration automatically adds any top-level directory
-that contains a `CMakeLists.txt`. To add a problem, create its directory and
-`CMakeLists.txt`, then rerun CMake configuration; the top-level file does not
-need to be edited.
-
-## Requirements
+## Requirements and build
 
 - CMake 3.24 or newer
+- C++17 host compiler
 - CUDA Toolkit with `nvcc`, CUDA Runtime, cuSPARSE, and cuBLAS
-- A CUDA-capable NVIDIA GPU and compatible driver
-- A C++17-capable host compiler
+- NVIDIA GPU and compatible driver for GPU tests and benchmarks
 
-Nsight Compute (`ncu`) is optional and is only needed for profiling. Python and
-the plotting packages are only needed once the plotting scripts are available.
+The default CUDA architecture is `120` (SM 12.0), which requires a Toolkit
+that supports it (CUDA 12.8 or newer). Select a different architecture when
+configuring if needed.
 
-The default target architecture is `120` (SM 12.0). The selected CUDA Toolkit
-must support the target architecture. The project currently uses CUDA C++17
-and C++17.
+Configure, build, and run all registered tests:
 
-## Configure and build
-
-From the project root:
-
-```bash
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
+cmake --build build -j2
+ctest --test-dir build --output-on-failure
 ```
 
-To target a different GPU, specify its CUDA architecture during configuration.
-For example, `89` targets compute capability 8.9:
+For example, target SM 8.9 instead:
 
-```bash
+```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CUDA_ARCHITECTURES=89
 ```
 
-Executables are placed in `build/bin/`.
+Executables are placed in `build/bin/`. List the configured tests with
+`ctest --test-dir build -N`, or run one by name:
 
-## Run the available tests
-
-Build and run all tests registered with CTest:
-
-```bash
-cmake --build build -j
-ctest --test-dir build --output-on-failure
+```sh
+ctest --test-dir build --output-on-failure -R '^compare_harness$'
 ```
 
-Currently registered tests:
+### Registered tests
 
-| CTest name | Source |
+| CTest name(s) | Test source |
 |---|---|
-| `check_harness` | `tests/test_check.cu` |
+| `check_harness` | `tests/check/test_check.cu` |
+| `compare_harness` | `tests/compare/test_compare.cu` |
+| `stats_harness`, `bench_runner_harness` | `tests/benchmark/` |
+| `peak_bandwidth_harness` | `tests/bandwidth/test_peak_bandwidth.cu` |
+| `l2_flush_harness` | `tests/cache/test_l2_flush.cu` |
+| `csv_writer_harness` | `tests/output/test_csv_writer.cpp` |
+| `nvtx_range_harness` | `tests/profiling/test_nvtx_range.cpp` |
 | `device_allocator_harness`, `device_buffer_harness`, `device_transfer_harness` | `tests/device_buffer/` |
-| `warp_config_harness`, `warp_index_harness`, `warp_ops_harness`, `warp_reduce_harness` | `tests/warp/` |
+| `device_info_harness` | `tests/device_info/test_device_info.cu` |
+| `gpu_timer_harness` | `tests/timer/test_gpu_timer.cu` |
 | `registry_harness`, `registry_errors_harness`, `registry_listing_harness` | `tests/registry/` |
-| `device_info_harness` | `tests/test_device_info.cu` |
-| `gpu_timer_harness` | `tests/test_gpu_timer.cu` |
+| `warp_config_harness`, `warp_index_harness`, `warp_ops_harness`, `warp_reduce_harness` | `tests/warp/` |
 | `spmv_correctness` | `spmv/apps/test_correctness.cu` |
 
-Run one test by name, for example:
+Most tests that allocate device memory or launch kernels need a compatible GPU.
+The host-only statistics, CSV, comparison, and NVTX smoke tests do not.
 
-```bash
-ctest --test-dir build --output-on-failure -R '^warp_reduce_harness$'
+## Harness modules and typical use
+
+All harness headers are under `harness/` and are intended to remain independent
+of SpMV, KV-cache, and other problem domains.
+
+| Module | Main API and responsibility |
+|---|---|
+| `check/` | `CUDA_CHECK`, `CUDA_CHECK_LAST`, and library error reporting. `HARNESS_DEBUG_SYNC` enables extra synchronization for debugging; leave it disabled for performance runs. |
+| `buffer/` | `DeviceBuffer<T>` owns device allocation; `upload` and `download` provide host/device transfers. |
+| `device_info/` | `query_device()` returns device facts; `print_device_info()` formats them. |
+| `timer/` | `GpuTimer` measures CUDA work ordered between events on the same stream. |
+| `compare/` | `compare_ranges()` compares host-accessible ranges using absolute and relative tolerances and reports error metrics. Copy device results to host before comparing. Include `compare_cuda_types.cuh` for supported CUDA low-precision types. |
+| `benchmark/` | `run_benchmark()` orchestrates preparation, warmups, timed repetitions, samples, and statistics. `summarize_statistics()` supports mean, min/max, median, p95, and sample variance. |
+| `bandwidth/` | `measure_streaming_copy_bandwidth()` measures an SM-issued copy-kernel baseline in GiB/s; it is not a hardware-specification peak. |
+| `cache/` | `L2FlushHook` is an opt-in, best-effort cache-eviction callback. No hook means no eviction. |
+| `profiling/` | `NvtxRange` marks a host thread range for Nsight; it does not calculate warp efficiency. |
+| `output/` | `write_csv_row()` serializes caller-provided fields and handles CSV quoting. The harness does not choose application columns. |
+| `registry/` | `Registry<Interface>` provides a generic factory registry; `ordered_names()` returns deterministic names for listing. |
+| `warp/` | Reusable warp configuration, indexing, operations, and reductions. |
+
+### Correctness comparison
+
+`compare_ranges()` is host-side and domain-agnostic. Select tolerances for the
+precision and operation being tested; do not assume one tolerance fits every
+kernel.
+
+```cpp
+#include <vector>
+
+#include <harness/buffer/device_transfer.cuh>
+#include <harness/compare/compare.hpp>
+
+std::vector<float> actual;
+harness::download(device_y, actual);
+const harness::ComparisonResult check = harness::compare_ranges(
+    actual.data(),
+    reference.data(),
+    actual.size(),
+    harness::CompareOptions{1e-5, 1e-5});
+if (!check.passed) {
+    // Report check.mismatch_count, check.first_mismatch,
+    // check.max_absolute_error, and check.relative_l2_error.
+}
 ```
 
-## SpMV plan
+### Benchmarking a kernel
 
-The SpMV stage will compare these implementations with cuSPARSE:
+Do setup or format conversion before timing, then submit measured work to the
+stream supplied to the callback:
 
-1. CSR scalar — one thread per row
-2. CSR vector — one warp per row
-3. ELL
-4. SELL-C-σ
-5. Merge-based CSR
+```cpp
+#include <harness/benchmark/bench_runner.cuh>
 
-CSR will be the canonical input format. Each format will be prepared from CSR
-before timing; conversion and setup will not be included in kernel timings.
-Correctness will be checked against cuSPARSE using a documented floating-point
-tolerance.
+const harness::BenchmarkOptions options{5, 30, stream};
+const harness::BenchmarkResult result = harness::run_benchmark(
+    [&](cudaStream_t work_stream) {
+        // One-time initialization or conversion, before warmups.
+    },
+    [&](cudaStream_t work_stream) {
+        kernel.multiply(
+            rows,
+            row_offsets,
+            column_indices,
+            values,
+            x,
+            y,
+            work_stream);
+    },
+    options);
 
-The benchmark results are intended to include:
-
-- Kernel time and GFLOP/s, using `2 × nnz` floating-point operations per SpMV
-- Effective bandwidth, with the byte-counting method documented per format
-- Warp efficiency, with useful work and participating lanes defined for each
-  implementation
-- Matrix name and relevant format parameters
-
-The CG comparison will use symmetric positive-definite matrices. A companion
-`*_b.mtx` file alone does not establish that its matrix is suitable for CG.
-Synthetic SPD matrices with a known solution are useful for validating the
-solver; imported matrices should only be used when their suitability is
-established.
-
-### Run the current SpMV smoke test
-
-The test prints all registered SpMV kernel names at startup, then runs each
-kernel against a tiny CSR matrix:
-
-```bash
-./build/bin/test_correctness
+const double median_ms = result.timing.median;
 ```
 
-Or run it through CTest:
+The `prepare` callback runs once before warmups. The `run` callback runs for
+warmups and timed repetitions. Timed work must use the supplied stream; work
+on other streams must be synchronized explicitly. The result contains raw
+`samples_ms` and a `StatisticsSummary`. Percentiles use the nearest-rank
+convention; median averages the middle pair for even sample counts; sample
+variance is undefined for one sample.
 
-```bash
-ctest --test-dir build --output-on-failure -R '^spmv_correctness$'
+Warm-cache behavior is the default. To request cold-cache-style samples, pass
+an `L2FlushHook` as the optional `before_sample` callback:
+
+```cpp
+harness::L2FlushHook evict_l2;
+const harness::BenchmarkResult result = harness::run_benchmark(
+    prepare, run, options, evict_l2);
 ```
 
-### Planned SpMV commands
+The hook is queued before the timed start event on the same stream. Its
+scratch area is twice the current device's L2 size by default, or can be set
+explicitly. This encourages replacement but does not guarantee invalidation;
+do not use one hook instance concurrently from multiple streams.
 
-The matrix-driven correctness, statistics, benchmark, and CG applications are
-not available yet. Their planned commands are:
+### Measuring a bandwidth baseline and writing output
 
-```bash
-./build/bin/matrix_stats matrices/<name>.mtx
-./build/bin/bench_spmv matrices/<name>.mtx
-./build/bin/run_cg matrices/<spd-matrix-name>.mtx
+The streaming-copy result includes logical bytes read and written per
+iteration, raw GiB/s samples, and their summary:
+
+```cpp
+const harness::StreamingCopyBandwidthResult baseline =
+    harness::measure_streaming_copy_bandwidth();
+const double measured_baseline_gib_per_second =
+    baseline.bandwidth_gib_per_second.median;
 ```
 
-## Matrices and results
+GiB/s uses `1,073,741,824` bytes per GiB. This measured baseline is not a
+hardware-specification peak. Its byte counts describe the copy kernel's
+logical payload; physical DRAM traffic can differ due to cache and memory
+system behavior.
 
-Download SuiteSparse Matrix Market files into `matrices/`. Choose a mix of
-matrices with relatively even row lengths and matrices with highly uneven row
-lengths. Inspect each matrix's header and symmetry properties; do not assume
-every matrix is square, symmetric, or suitable for CG.
+For application results, supply the CSV columns and rows yourself:
 
-The `matrices/` directory is ignored by Git, so downloaded matrix files are
-local inputs and are not committed with the source.
+```cpp
+#include <fstream>
+#include <string>
+#include <vector>
 
-Benchmark outputs are intended to go under `results/`, with raw measurements
-kept separate from derived plots and profiler reports. The results directory
-and result-generation scripts are not available yet.
+#include <harness/output/csv_writer.hpp>
 
-## Adding a kernel or problem
+std::ofstream csv("results.csv");
+harness::write_csv_row(csv, std::vector<std::string>{
+    "matrix", "kernel", "time_ms", "effective_gib_per_second"});
 
-For a kernel using the current SpMV interface:
+harness::write_csv_field(csv, matrix_name);
+csv.put(',');
+harness::write_csv_field(csv, kernel_name);
+csv.put(',');
+harness::write_csv_field(csv, median_ms);
+csv.put(',');
+harness::write_csv_field(csv, effective_gib_per_second);
+csv.put('\n');
+```
 
-1. Add a `.cu` file under `spmv/src/kernels/`.
+Serialize each result row with `write_csv_row()` as well. This keeps matrix,
+kernel, and other problem-specific fields out of the generic harness.
+
+## Adding a kernel and connecting it to tests
+
+For a new SpMV kernel:
+
+1. Add a new `.cu` file under `spmv/src/kernels/`. The directory is discovered
+   by the source glob in `spmv/CMakeLists.txt`; reconfigure CMake after adding
+   a file.
 2. Implement a default-constructible class derived from
-   `spmv::SpmvKernel<float>`.
-3. Implement `multiply()` and register the class in that file through the
-   generic factory registry:
+   `spmv::SpmvKernel<float>` and implement its `multiply()` method. The method
+   receives CSR arrays and the CUDA stream to use.
+3. Register a factory in the new source file. For example:
+
    ```cpp
-   const bool kernel_registered =
+   #include <memory>
+
+   #include <harness/registry/registry.hpp>
+   #include <spmv/kernel.hpp>
+
+   [[maybe_unused]] const bool registered =
        harness::Registry<spmv::SpmvKernel<float>>::instance().register_factory(
-           "kernel_name",
+           "my_kernel",
            []() -> std::unique_ptr<spmv::SpmvKernel<float>> {
-               return std::make_unique<spmv::YourKernel>();
+               return std::make_unique<spmv::MyKernel>();
            });
    ```
-   Include `<harness/registry/registry.hpp>` and the standard `<memory>` header.
-4. Build and run `test_correctness`. Its kernel-source glob automatically
-   detects the new file, and the correctness runner checks every registered
-   kernel on the tiny CSR test matrix.
 
-No edits to the registry, SpMV CMake file, or correctness app are needed for
-another kernel that follows this interface. The smoke test is not a substitute
-for matrix-wide tests or cuSPARSE comparisons; those will be added to the full
-correctness suite.
+4. Reconfigure, build, and run the existing smoke test:
 
-Problem-specific behavior belongs in that problem's directory. Keep reusable
-timing, device-memory, error-checking, device-information, and warp utilities
-in `harness/`.
+   ```sh
+   cmake -S . -B build
+   cmake --build build --target test_correctness -j2
+   ./build/bin/test_correctness
+   ```
 
-Kernel registration uses static initialization. SpMV kernel sources are
-collected into the `spmv_kernels` CMake object library and linked into each
-consumer executable, so their registration initializers are included. Avoid
-moving these sources into an ordinary static library unless its objects are
-explicitly force-linked. The current smoke test verifies the registration and
-correctness of the implemented CSR scalar kernel; the other kernel
-registrations will be verified as they are added.
+The smoke test discovers registered kernels and checks them against a tiny
+hand-computed CSR result. It is not a substitute for matrix-wide correctness
+tests or comparison against cuSPARSE. Add those problem-specific tests and
+benchmark applications under `spmv/`; link them to `harness` and add their
+targets to `spmv/CMakeLists.txt`.
+
+For a new **harness** component, add a focused header under `harness/<module>/`
+and a focused test under `tests/<module>/`; register the test in
+`tests/CMakeLists.txt`. Keep domain-specific data formats, metrics, and
+workflows in the problem directory rather than changing generic harness code.
+
+## SpMV metrics and remaining Phase 1 work
+
+The benchmark application should define and report SpMV metrics separately
+from the generic harness:
+
+- If one multiply-add counts as two floating-point operations, use
+  `GFLOP/s = (2 * nnz) / (elapsed_seconds * 1e9)`.
+- Define each format's logical bytes moved explicitly before computing
+  effective bandwidth. Include format padding and state assumptions about
+  repeated/gathered vector accesses; do not reuse the copy baseline's byte
+  count as an SpMV traffic model.
+- Define warp efficiency per kernel (useful lanes divided by the chosen
+  participating-lane denominator) and state how tail lanes, empty rows, and
+  padding are treated. NVTX marks ranges for profiler tools but does not
+  calculate this metric.
+- Use cuSPARSE as the correctness reference and report the tolerance used.
+  Keep format conversion and other setup outside the timed region unless the
+  experiment explicitly measures them.
+
+The five planned SpMV implementations are CSR scalar, CSR vector, ELL,
+SELL-C-σ, and merge-based CSR. Select matrices with both relatively uniform
+and highly uneven row lengths. For conjugate gradient, use matrices known to
+be symmetric positive definite; a similarly named companion file alone does
+not prove suitability.
+
+Local SuiteSparse inputs belong in `matrices/`, which is ignored by Git.
+Matrix selection/parsing, SpMV format conversion, cuSPARSE reference execution,
+format-specific byte models, warp-efficiency collection, benchmark result
+tables, and conjugate-gradient integration remain application work in `spmv/`.
