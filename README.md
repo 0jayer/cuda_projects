@@ -23,14 +23,73 @@ later stage.
 
 ## Project layout
 
+This tree shows the current source layout. Generated build output, Git
+metadata, editor configuration, and the contents of the Git-ignored matrix
+directory are omitted.
+
 ```text
 cuda_projects/
-├── CMakeLists.txt   # Build configuration and automatic problem discovery
-├── harness/         # Problem-independent CUDA utilities and generic kernel registry
-├── spmv/            # SpMV project (currently under development)
-├── tests/           # Tests registered with CTest
-└── matrices/        # SuiteSparse Matrix Market inputs; ignored by Git
+├── CMakeLists.txt                    # Root C++17/CUDA17 setup, default arch 120,
+│                                     # `harness` target, CUDA links, problem discovery
+├── README.md
+├── .gitignore
+│
+├── harness/                          # Domain-agnostic shared CUDA utilities
+│   ├── common.cuh                    # Currently empty
+│   ├── check.cuh                     # CUDA/cuSPARSE/cuBLAS error checks
+│   ├── device_info.cuh               # DeviceInfo and GPU query
+│   ├── device_info_print.hpp          # DeviceInfo formatting
+│   ├── gpu_timer.cuh                 # CUDA-event timer
+│   ├── buffer/
+│   │   ├── buffer_readme.md
+│   │   ├── device_allocator.cuh
+│   │   ├── device_buffer.cuh
+│   │   └── device_transfer.cuh
+│   ├── registry/
+│   │   ├── registry_readme.md
+│   │   ├── registry.hpp
+│   │   ├── registry_errors.hpp
+│   │   └── registry_listing.hpp
+│   └── warp/
+│   │   ├── warp_readme.md
+│   │   ├── warp_config.cuh
+│   │   ├── warp_index.cuh
+│   │   ├── warp_ops.cuh
+│   │   └── warp_reduce.cuh
+│
+├── spmv/                             # Active problem domain
+│   ├── CMakeLists.txt                # Kernel OBJECT library and correctness app
+│   ├── include/spmv/
+│   │   └── kernel.hpp                # Minimal SpmvKernel<T> interface
+│   ├── apps/
+│   │   └── test_correctness.cu       # Tiny CSR correctness smoke test
+│   └── src/kernels/
+│       └── csr_scalar.cu             # One thread per row; self-registers
+│
+├── tests/                            # Shared harness tests, registered with CTest
+│   ├── CMakeLists.txt
+│   ├── test_check.cu
+│   ├── test_device_info.cu
+│   ├── test_gpu_timer.cu
+│   ├── device_buffer/
+│   │   ├── test_device_allocator.cu
+│   │   ├── test_device_buffer.cu
+│   │   └── test_device_transfer.cu
+│   ├── registry/
+│   │   ├── test_registry.cu
+│   │   ├── test_registry_errors.cu
+│   │   └── test_registry_listing.cu
+│   └── warp/
+│       ├── test_warp_config.cu
+│       ├── test_warp_index.cu
+│       ├── test_warp_ops.cu
+│       └── test_warp_reduce.cu
+│
+└── matrices/                         # Git-ignored local datasets and profile.csv
 ```
+
+The `harness` INTERFACE target is defined in the root `CMakeLists.txt`; there
+is no separate `harness/CMakeLists.txt`.
 
 The top-level CMake configuration automatically adds any top-level directory
 that contains a `CMakeLists.txt`. To add a problem, create its directory and
@@ -81,18 +140,20 @@ ctest --test-dir build --output-on-failure
 
 Currently registered tests:
 
-| Test | Coverage |
+| CTest name | Source |
 |---|---|
-| `check_harness` | CUDA, cuSPARSE, and cuBLAS error-checking helpers |
-| `device_buffer_harness` | Device buffer allocation, transfers, zeroing, and move ownership |
-| `warp_harness` | Warp IDs, masks, shuffles, and reductions |
-| `registry_harness` | Generic registration, factory creation, and interface isolation |
-| `spmv_correctness` | All registered SpMV kernels on a tiny CSR matrix |
+| `check_harness` | `tests/test_check.cu` |
+| `device_allocator_harness`, `device_buffer_harness`, `device_transfer_harness` | `tests/device_buffer/` |
+| `warp_config_harness`, `warp_index_harness`, `warp_ops_harness`, `warp_reduce_harness` | `tests/warp/` |
+| `registry_harness`, `registry_errors_harness`, `registry_listing_harness` | `tests/registry/` |
+| `device_info_harness` | `tests/test_device_info.cu` |
+| `gpu_timer_harness` | `tests/test_gpu_timer.cu` |
+| `spmv_correctness` | `spmv/apps/test_correctness.cu` |
 
 Run one test by name, for example:
 
 ```bash
-ctest --test-dir build --output-on-failure -R '^warp_harness$'
+ctest --test-dir build --output-on-failure -R '^warp_reduce_harness$'
 ```
 
 ## SpMV plan
@@ -171,13 +232,17 @@ For a kernel using the current SpMV interface:
 1. Add a `.cu` file under `spmv/src/kernels/`.
 2. Implement a default-constructible class derived from
    `spmv::SpmvKernel<float>`.
-3. Implement `multiply()` and register the class in that file:
+3. Implement `multiply()` and register the class in that file through the
+   generic factory registry:
    ```cpp
-   REGISTER_KERNEL_NAMED(
-       spmv::SpmvKernel<float>,
-       "kernel_name",
-       spmv::YourKernel);
+   const bool kernel_registered =
+       harness::Registry<spmv::SpmvKernel<float>>::instance().register_factory(
+           "kernel_name",
+           []() -> std::unique_ptr<spmv::SpmvKernel<float>> {
+               return std::make_unique<spmv::YourKernel>();
+           });
    ```
+   Include `<harness/registry/registry.hpp>` and the standard `<memory>` header.
 4. Build and run `test_correctness`. Its kernel-source glob automatically
    detects the new file, and the correctness runner checks every registered
    kernel on the tiny CSR test matrix.

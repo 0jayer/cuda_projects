@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <string>
 
-#include <harness/check.cuh>
+#include <harness/check/check.cuh>
 
 #define EXPECT(cond)                                                    \
     do {                                                                \

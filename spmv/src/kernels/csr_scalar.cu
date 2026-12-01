@@ -1,7 +1,8 @@
+#include <memory>
 #include <stdexcept>
 
-#include <harness/check.cuh>
-#include <harness/registry.cuh>
+#include <harness/check/check.cuh>
+#include <harness/registry/registry.hpp>
 #include <spmv/kernel.hpp>
 
 namespace spmv {
@@ -62,7 +63,13 @@ public:
 
 }  // namespace spmv
 
-REGISTER_KERNEL_NAMED(
-    spmv::SpmvKernel<float>,
-    "csr_scalar",
-    spmv::CsrScalarKernel);
+namespace {
+
+[[maybe_unused]] const bool csr_scalar_registered =
+    harness::Registry<spmv::SpmvKernel<float>>::instance().register_factory(
+        "csr_scalar",
+        []() -> std::unique_ptr<spmv::SpmvKernel<float>> {
+            return std::make_unique<spmv::CsrScalarKernel>();
+        });
+
+}  // namespace

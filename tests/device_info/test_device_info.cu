@@ -1,8 +1,9 @@
 // test_device_info.cu
 #include <cstdio>
 
-#include <harness/check.cuh>
-#include <harness/device_info.cuh>
+#include <harness/check/check.cuh>
+#include <harness/device_info/device_info.cuh>
+#include <harness/device_info/device_info_print.hpp>
 
 static int failures = 0;
 
@@ -35,7 +36,7 @@ static void test_query_gives_sane_values()
     EXPECT(info.total_memory_bytes > 0);
     EXPECT(info.l2_cache_bytes > 0);
     EXPECT(info.memory_bus_width_bits > 0);
-    EXPECT(info.memory_clock_khz > 0);
+    EXPECT(info.memory_clock_khz >= 0);
 }
 
 static void test_query_is_repeatable()
@@ -68,18 +69,14 @@ static void test_invalid_device_throws()
     EXPECT(!oom);
 }
 
-static void test_peak_bandwidth()
+static void test_theoretical_peak_bandwidth()
 {
-    printf("peak bandwidth: computed, and the override wins\n");
+    printf("theoretical peak bandwidth uses clock and bus width\n");
 
-    harness::DeviceInfo computed = harness::query_device(0);
-    printf("  computed: %.1f GB/s\n", computed.peak_bandwidth_gbs);
-    EXPECT(computed.peak_bandwidth_gbs > 0.0);
-    EXPECT(!computed.peak_is_override);
-
-    harness::DeviceInfo overridden = harness::query_device(0, 123.0);
-    EXPECT(overridden.peak_bandwidth_gbs == 123.0);
-    EXPECT(overridden.peak_is_override);
+    harness::DeviceInfo sample;
+    sample.memory_clock_khz = 1000000;
+    sample.memory_bus_width_bits = 256;
+    EXPECT(harness::theoretical_peak_gbs(sample) == 64.0);
 }
 
 static std::string capture_print(const harness::DeviceInfo &info)
@@ -100,17 +97,15 @@ static void test_print()
 {
     printf("print_device_info shows the name and where the peak came from\n");
 
-    harness::DeviceInfo computed = harness::query_device(0);
-    std::string text = capture_print(computed);
+    harness::DeviceInfo info = harness::query_device(0);
+    std::string text = capture_print(info);
     printf("%s", text.c_str());
-    EXPECT(text.find(computed.name) != std::string::npos);
-    EXPECT(text.find("computed") != std::string::npos);
-    EXPECT(text.find("override") == std::string::npos);
-
-    harness::DeviceInfo overridden = harness::query_device(0, 123.0);
-    std::string text2 = capture_print(overridden);
-    EXPECT(text2.find("override") != std::string::npos);
-    EXPECT(text2.find("123.0") != std::string::npos);
+    EXPECT(text.find(info.name) != std::string::npos);
+    if (info.memory_clock_khz > 0) {
+        EXPECT(text.find("peak (theory, informational)") != std::string::npos);
+    } else {
+        EXPECT(text.find("peak (theory, informational)") == std::string::npos);
+    }
 }
 
 int main()
@@ -118,7 +113,7 @@ int main()
     test_query_gives_sane_values();
     test_query_is_repeatable();
     test_invalid_device_throws();
-    test_peak_bandwidth();
+    test_theoretical_peak_bandwidth();
     test_print();
 
     if (failures == 0) {

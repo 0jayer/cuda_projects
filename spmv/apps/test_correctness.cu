@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 
-#include <harness/check.cuh>
-#include <harness/device_buffer.cuh>
-#include <harness/registry.cuh>
+#include <harness/check/check.cuh>
+#include <harness/buffer/device_buffer.cuh>
+#include <harness/buffer/device_transfer.cuh>
+#include <harness/registry/registry.hpp>
+#include <harness/registry/registry_listing.hpp>
 #include <spmv/kernel.hpp>
 
 namespace {
@@ -33,7 +35,7 @@ bool run_kernel_test(
     CUDA_CHECK(cudaDeviceSynchronize());
 
     std::vector<float> actual;
-    device_y.download(actual);
+    harness::download(device_y, actual);
     for (std::size_t row = 0; row < expected.size(); ++row) {
         if (std::fabs(actual[row] - expected[row]) > 1e-5f) {
             std::fprintf(
@@ -56,16 +58,12 @@ int main()
 {
     try {
         auto &registry = harness::Registry<spmv::SpmvKernel<float>>::instance();
-        const auto names = registry.names();
+        registry.require_nonempty();
+        const auto names = harness::ordered_names(registry);
 
         std::puts("Registered SpMV kernels:");
         for (const std::string &name : names) {
             std::printf("  %s\n", name.c_str());
-        }
-
-        if (names.empty()) {
-            std::fprintf(stderr, "no SpMV kernels were registered\n");
-            return 1;
         }
 
         const std::vector<int> row_offsets = {0, 2, 4};
@@ -80,10 +78,10 @@ int main()
         harness::DeviceBuffer<float> device_x(x.size());
         harness::DeviceBuffer<float> device_y(expected.size());
 
-        device_row_offsets.upload(row_offsets);
-        device_column_indices.upload(column_indices);
-        device_values.upload(values);
-        device_x.upload(x);
+        harness::upload(device_row_offsets, row_offsets);
+        harness::upload(device_column_indices, column_indices);
+        harness::upload(device_values, values);
+        harness::upload(device_x, x);
 
         bool all_passed = true;
         for (const std::string &name : names) {

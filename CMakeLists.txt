@@ -48,18 +48,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 find_package(CUDAToolkit REQUIRED)
 
 # ---------------------------------------------------------------------------
-# harness: generic, header-only code shared by every problem folder
-# (timer, error-check macros, registry, bench runner, comparison).
-# A problem links it with:  target_link_libraries(<target> PRIVATE harness)
-# and then includes headers as:  #include <harness/common.cuh>
+# Shared header-only utilities. Consumers link `harness` and include headers
+# using paths such as <harness/check/check.cuh>.
 # ---------------------------------------------------------------------------
-add_library(harness INTERFACE)
-target_include_directories(harness INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(harness INTERFACE
-  CUDA::cudart
-  CUDA::cusparse
-  CUDA::cublas
-)
+add_subdirectory(harness)
+
+enable_testing()
+add_subdirectory(tests)
 
 # ---------------------------------------------------------------------------
 # Problem folders (spmv/, later kvcache/, ...)
@@ -69,7 +64,7 @@ target_link_libraries(harness INTERFACE
 # ---------------------------------------------------------------------------
 file(GLOB problem_cmakes CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/*/CMakeLists.txt")
-list(FILTER problem_cmakes EXCLUDE REGEX "/(build[^/]*|\\.git)/")
+list(FILTER problem_cmakes EXCLUDE REGEX "/(build[^/]*|\\.git|harness|tests)/")
 
 foreach(problem_cmake IN LISTS problem_cmakes)
   get_filename_component(problem_dir "${problem_cmake}" DIRECTORY)
@@ -77,8 +72,6 @@ foreach(problem_cmake IN LISTS problem_cmakes)
   message(STATUS "Adding problem: ${problem_name}")
   add_subdirectory(${problem_dir} ${problem_name})
 endforeach()
-
-enable_testing()
 
 message(STATUS "CUDA architectures: ${CMAKE_CUDA_ARCHITECTURES}")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
